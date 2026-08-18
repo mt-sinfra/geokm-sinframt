@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GeoKm — Consulta de Km Rodoviário SINFRA/MT</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+
+<div id="app-root">
+  <div id="sidebar">
+    <div id="loading-bar-container">
+      <div class="loading-bar-progress"></div>
+    </div>
+
+    <div id="sidebar-header">
+      <h1>GeoKm · SINFRA/MT</h1>
+      <div class="header-subtitle-row">
+        <p>Geolocalização & Precisão em Malha Rodoviária</p>
+        <span class="source-badge">SINFRA / Central Infra</span>
+      </div>
+    </div>
+
+    <div id="sidebar-content">
+      <!-- ETAPA 1 -->
+      <div class="panel-step" id="step-load-status">
+        <div class="step-header">
+          <span class="step-number" style="background:#0F172A;">1</span>
+          <span class="step-title">Conexão SINFRA/MT (API)</span>
+        </div>
+        <div class="status-box show status-warn" id="api-status-box">
+          Iniciando importação dos registros do banco Sinfra...
+        </div>
+        <button class="btn btn-secondary" id="btn-reload-data" style="width: 100%; margin-top: 10px; display: none; font-size: 12px;">🔄 Atualizar / Sincronizar Camadas do Banco</button>
+      </div>
+
+      <!-- ETAPA 2 -->
+      <div class="panel-step" id="step-query" style="display:none;">
+        <div class="step-header">
+          <span class="step-number" id="step2-num-bg" style="background:var(--tab-coord-color);">2</span>
+          <span class="step-title" id="step2-title-text">Modo de Consulta: Coordenada</span>
+        </div>
+
+        <div class="toggle-tab-group" id="query-mode-tabs">
+          <div class="toggle-tab active" data-mode="coord">📍 Coordenada</div>
+          <div class="toggle-tab" data-mode="km">🛣️ Rodovia / Km</div>
+          <div class="toggle-tab" data-mode="batch">📊 Lote (Excel/KML)</div>
+        </div>
+
+        <div id="mode-coord-panel" style="margin-top: 14px;">
+          <div class="field">
+            <label class="hint" style="margin-bottom:6px; margin-top:0;">Aceita formato <b>Decimal</b> ou <b>GMS</b> (ex: -15° 24' 20")</label>
+          </div>
+          <div class="grid-2">
+            <div class="field">
+              <label>Latitude</label>
+              <input type="text" id="in-lat" placeholder="-15.405632">
+            </div>
+            <div class="field">
+              <label>Longitude</label>
+              <input type="text" id="in-lon" placeholder="-56.218288">
+            </div>
+          </div>
+          <div class="field" style="margin-top: 10px;">
+            <label>Raio de busca máximo: <span id="radius-val" style="color:var(--tab-coord-color);">15</span> metros</label>
+            <input type="range" id="radius-slider" min="1" max="100" value="15" style="width:100%; accent-color: var(--tab-coord-color);">
+          </div>
+        </div>
+
+        <div id="mode-km-panel" style="display:none; margin-top: 14px;">
+          <div class="field">
+            <label>Rodovia</label>
+            <select id="in-rodovia"></select>
+          </div>
+          <div class="field">
+            <label>Quilômetro (Km) <span style="font-weight:400; color:var(--text-secondary);">(Opcional)</span></label>
+            <input type="text" id="in-km" placeholder="Ex: 15,40 (Deixe em branco para filtrar a rodovia inteira)">
+          </div>
+        </div>
+
+        <div id="mode-batch-panel" style="display:none; margin-top: 14px;">
+          <div class="field">
+            <label>Importar Planilha ou KML</label>
+            <div class="drop-zone" id="batch-drop-zone" style="padding: 12px;">
+              <strong>Clique para enviar Excel (.xlsx/.csv) ou KML (.kml)</strong>
+              <span>Faz o cruzamento em lote com a malha rodoviária</span>
+            </div>
+            <input type="file" id="batch-file-input" style="display:none" accept=".xlsx,.xls,.csv,.kml">
+          </div>
+          <div style="display: flex; gap: 8px; margin-top: 8px;">
+            <button class="btn btn-secondary" id="btn-download-template" style="font-size: 11px; padding: 6px; flex: 1;">📥 Baixar Modelo Excel</button>
+          </div>
+          <div id="batch-preview-container"></div>
+        </div>
+
+        <div class="btn-group">
+          <button class="btn btn-accent" id="btn-run-query" style="background:var(--tab-coord-color);">Executar Consulta</button>
+          <button class="btn btn-secondary" id="btn-clear-query">Limpar</button>
+        </div>
+        <div class="status-box" id="query-status"></div>
+      </div>
+
+      <!-- ETAPA 3 -->
+      <div class="panel-step" id="step-results" style="display:none; border-left: 4px solid #38BDF8;">
+        <div class="step-header" style="justify-content: space-between;">
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <span class="step-number" style="background:#38BDF8; color:#0F172A;">3</span>
+            <span class="step-title" style="color:#0284C7;">Resultado / Trecho Selecionado</span>
+          </div>
+          <button class="btn btn-success" id="btn-export-kml" style="font-size: 10.5px; padding: 4px 8px;" title="Exportar resultado atual para arquivo KML">📤 Exportar KML</button>
+        </div>
+        <div id="results-container"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+    <div class="map-layer-switch">
+      <button class="layer-btn" data-layer="osm">Mapa Padrão</button>
+      <button class="layer-btn" data-layer="positron">Claro Clean</button>
+      <button class="layer-btn active" data-layer="sat">Satélite ESRI</button>
+    </div>
+    <div id="map-hint-banner" style="display:none;">
+      <span>💡 Dica: Clique diretamente sobre qualquer trecho rodoviário no mapa para destacá-lo e inspecioná-lo.</span>
+    </div>
+    <div id="mouse-coord-display" title="Clique para alternar entre Grau Decimal e GMS">
+      <span id="mouse-coord-text">Mova o mouse sobre o mapa</span>
+    </div>
+  </div>
+</div>
+
+
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/proj4js/2.9.0/proj4.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="config/fields.js"></script>
+<script src="config/symbology.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
